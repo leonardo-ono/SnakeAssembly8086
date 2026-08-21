@@ -235,7 +235,10 @@ section .text
 			mov ah, 0h ; retrieve key from buffer
 			int 16h
 			cmp al, 27 ; ESC
-			jz exit_process
+			jnz .not_esc ; exit_process is >127 bytes away, so a plain `jz exit_process` assembles
+			jmp exit_process ; as the 386+ long-Jcc form (0F 84 rel16) -- on a real 8086 the byte 0F
+		.not_esc:             ; alone is undocumented POP CS, corrupting the stack/segment the first
+			                  ; time this branch is reached. jnz+jmp only uses opcodes the 8086 has.
 			cmp ah, 48h ; up
 			jz .up
 			cmp ah, 50h ; down
@@ -318,7 +321,10 @@ section .text
 			call buffer_write
 			ret
 		.food:
-			inc dword [score]
+			inc word [score] ; score is `resw 1` (a word) and print_score already reads it as one
+			                 ; (`mov ax, [score]`) -- `inc dword` needs a 66h operand-size prefix
+			                 ; that doesn't exist on a real 8086 (386+ only); NASM assembled it
+			                 ; anyway, and the stray 66h desyncs the decoder from here on.
 			call .write_new_head
 			call create_food
 			jmp .end
